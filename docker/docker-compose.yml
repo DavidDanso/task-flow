@@ -1,0 +1,44 @@
+version: "3.8"
+
+services:
+  # PostgreSQL database container
+  db:
+    image: postgres:17
+    container_name: todo_db
+    environment:
+      POSTGRES_DB: todo_local # Creates database named 'todo_local'
+      POSTGRES_USER: the_desiinger # Database username
+      POSTGRES_PASSWORD: LightroomA # Database password
+    ports:
+      - "5433:5432" # Maps host port 5433 to container port 5432
+    volumes:
+      - postgres_data:/var/lib/postgresql/data # Persists database data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U the_desiinger"] # Checks if database is ready
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Flask API container
+  api:
+    build:
+      context: .. # Build from parent directory
+      dockerfile: docker/Dockerfile # Use this Dockerfile
+    container_name: todo_api
+    ports:
+      - "8000:8000" # Maps host port 8000 to container port 8000
+    environment:
+      DATABASE_URL: postgresql://the_desiinger:LightroomA@db:5432/todo_local # Database connection string
+      FLASK_ENV: development # Sets Flask to development mode
+    depends_on:
+      db:
+        condition: service_healthy # Waits for database to be healthy before starting
+    command: >
+      sh -c "sleep 10 &&
+             python -c 'from app import create_app; from models import db; app = create_app(); app.app_context().push(); db.create_all()' &&
+             gunicorn --bind 0.0.0.0:8000 --workers 2 'app:create_app()'"
+             # Waits 10 seconds, creates database tables, then starts the API server
+
+# Persistent storage for database data
+volumes:
+  postgres_data:
